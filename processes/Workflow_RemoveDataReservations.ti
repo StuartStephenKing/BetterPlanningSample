@@ -1,0 +1,37 @@
+#region Prolog
+
+# This process can be used to remove all current data reservations in the contribution cubes
+# this process only removed reservations on cubes that are contribution cubes in the plan where 
+#   data reservation has been configured in  the }PlansContributionCubes cube
+
+vCubeIndex = 1;
+vCube = DIMNM( '}Cubes', vCubeIndex );
+WHILE ( vCube @<> '' );
+    IF ( LOWER ( CellGetS( '}PlansContributionCubes', pPlan, vCube, 'Contribution' ) ) @= 'y' );
+        vDataReservation = CellGetS( '}PlansContributionCubes', pPlan, vCube, 'DataReservation' );
+        IF ( LOWER( vDataReservation ) @= 'y' );
+            vIndex = 1;
+            vUserFilter = '';
+            vDelim = '|';
+            vAddress = CubeDataReservationGet ( vIndex, vCube, vUserFilter, vDelim );
+            WHILE ( vAddress @<> '' );
+                vSep1 = SCAN ( vDelim, vAddress );
+                vSep2 = vSep1 + SCAN ( vDelim, SUBST ( vAddress, vSep1 + 1, LONG ( vAddress ) - vSep1 ) );
+
+                vDRTimestamp = SUBST ( vAddress, 1, vSep1 - 1);
+                vDRUser = SUBST ( vAddress, vSep1 + 1, vSep2 - vSep1 - 1 );
+                vDRAddress = SUBST ( vAddress, vSep2 + 1, LONG ( vAddress ) - vSep2 );    
+                CubeDataReservationReleaseAll ( vCube, vDRUser, vDRAddress );
+                vAddress = CubeDataReservationGet ( vIndex, vCube, vUserFilter, vDelim );
+            END;
+        ENDIF;
+    ENDIF;
+    vCubeIndex = vCubeIndex + 1;
+    vCube = DIMNM( '}Cubes', vCubeIndex );
+END;
+
+#endregion
+#region Epilog
+
+
+#endregion

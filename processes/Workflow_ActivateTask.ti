@@ -1,0 +1,189 @@
+#region Prolog
+
+vPrefix = '}Plans';
+vPlanStateCube = vPrefix | '_' | pPlan | '_State';
+vPlanTaskDimension = vPrefix | '_' | pPlan | '_Tasks';
+vPlanControlCube = vPrefix;
+vModelApprovalDimension = CELLGETS ( '}Plans', pPlan , 'Dimension' );
+vModelApprovalHierarchy = CELLGETS ( '}Plans', pPlan , 'Hierarchy' );
+vPlanApprovalDimension = vPrefix | '_' | pPlan | '_Approval';
+vPlanApprovalHierarchy = vPlanApprovalDimension;
+vPlanApprovalSubset = 'Default';
+
+
+# This code will only work with TM1 11 as TM1 12 does not include the Data Reservation feature
+IF ( CubeExists ( '}Capabilities' ) = 1 );
+    CellPutS ( 'GRANT', '}Capabilities', 'ManageDataReservation', 'EXECUTE', '}Plans_Everyone' );
+    CellPutS ( 'GRANT', '}Capabilities', 'DataReservationOverride', 'EXECUTE', '}Plans_Everyone' );
+ENDIF;
+
+# Create an }ElementSecurity cube for the accountability (approval) dimension if it does not exist.  
+# If the }ElementSecurity cube already exists then we clear out any existing assignments
+# This is the same behaviour as TM1 Applications
+
+vElementSecurityCube = '}ElementSecurity_' | vModelApprovalDimension; 
+IF ( CubeExists ( vElementSecurityCube ) = 0 );
+    CubeCreate ( vElementSecurityCube, vModelApprovalDimension, '}Groups' );
+ELSE;
+    CubeClearData ( vElementSecurityCube );
+    CubeRuleDestroy ( vElementSecurityCube );
+ENDIF;
+
+# Create a group in the TM1 database with the same name as the PAW Contributor and Reviewer groups that 
+#   were assigned to the members in the data accountabiltiy task
+vElementIndex = 1;
+vElement = ElementName ( vPlanApprovalDimension, vPlanApprovalHierarchy, vElementIndex );
+WHILE ( vElement @<> '' );
+    vContributor = CellGetS ( vPlanStateCube, vElement, pTask, 'Contributor' );
+    vReviewer = CellGetS ( vPlanStateCube, vElement, pTask, 'Reviewer' );
+    IF ( vContributor @<> '' );
+        AddGroup ( vContributor );
+    ENDIF;
+    IF ( vReviewer @<> '' );
+        AddGroup ( vReviewer );
+    ENDIF;
+    vElementIndex = vElementIndex + 1;
+    vElement = ElementName ( vPlanApprovalDimension, vPlanApprovalHierarchy, vElementIndex );
+END;
+
+
+# The }PlansContributionCubes cube is used to track the cubes that are used for contribution in each applicaiton
+# Data in the }PlansContributionCubes cube must be manually set after the plan is created and the planID is known
+# Note that it is possible to independatly configure each contribution cube should use security overlay and/or data reservation
+
+vCubeIndex = 1;
+vCube = DIMNM( '}Cubes', vCubeIndex );
+WHILE ( vCube @<> '' );
+    IF ( LOWER ( CellGetS( '}PlansContributionCubes', pPlan, vCube, 'Contribution' ) ) @= 'y' );
+        # Check the }PlansContributionCubes to see if security overlay and data reservation are wanted for each contribution cube
+        vSecurityOverlay = CellGetS( '}PlansContributionCubes', pPlan, vCube, 'SecurityOverlay' );
+        vDataReservation = CellGetS( '}PlansContributionCubes', pPlan, vCube, 'DataReservation' );
+
+        # Make sure the }Plans_Everyone group has write access to each contribution cube and READ access to each dimension in the contribution cube
+        # This is a minimal set of permissions required for the user to see views and write data to the contribution cubes
+        IF ( CubeExists( '}CubeSecurity' ) = 1 );
+            CellPutS ( 'WRITE', '}CubeSecurity', vCube, '}Plans_Everyone' );
+        ENDIF;
+        vDimIndex = 1;
+        vCubeDim = TABDIM( vCube, vDimIndex );
+        WHILE ( vCubeDim @<> '' );
+            IF ( CubeExists ( '}DimensionSecurity' ) =  1 );
+                CellPutS ( 'READ', '}DimensionSecurity', vCubeDim, '}Plans_Everyone' );
+            ENDIF;
+            vDimIndex = vDimIndex + 1;
+            vCubeDim = TABDIM( vCube, vDimIndex );
+        END;
+
+
+        # Confirgure security overlay for each contribution cube
+        IF ( LOWER( vSecurityOverlay ) @= 'y' );
+            vOverlayCube = '}SecurityOverlayGlobal_' | vCube;
+            vOverlayMap = '';
+            vDimIndex = 1;
+            vDim = TABDIM ( vCube, vDimIndex );
+            WHILE ( vDim @<> '' );
+                IF ( vDim @= vModelApprovalDimension );
+                    vOverlayMap = vOverlayMap | '1';
+                ELSE;
+                    vOverlayMap = vOverlayMap | '0';
+                ENDIF;
+                IF ( vDimIndex < CubeDimensionCountGet ( vCube ) );
+                    vOverlayMap = vOverlayMap | ':';
+                ENDIF;
+                vDimIndex = vDimIndex + 1;
+                vDim = TABDIM ( vCube, vDimIndex );
+            END;
+
+            IF ( CubeExists ( vOverlayCube ) = 0 );
+                #LogOutput( 'INFO', 'Generating SecurityOverlay cube for ' | vCube | ' with map ' | vOverlayMap );
+                SecurityOverlayCreateGlobalDefault ( vCube, vOverlayMap );
+            ELSE;
+                vSecurityOverlayCubeDimensionCount = CubeDimensionCountGet( vOverlayCube );
+                IF ( vSecurityOverlayCubeDimensionCount = 2 );
+                    vSecurityOverlayCubeFirstDimension = TABDIM ( vOverlayCube, 1 );
+                    IF ( vSecurityOverlayCubeFirstDimension @<> vModelApprovalDimension );
+                        #LogOutput( 'INFO', 'Deletiing current SecurityOverlay cube for ' | vCube );
+                        SecurityOverlayDestroyGlobalDefault( vCube );
+                        #LogOutput( 'INFO', 'Generating SecurityOverlay cube for ' | vCube | ' with map ' | vOverlayMap );
+                        SecurityOverlayCreateGlobalDefault ( vCube, vOverlayMap );
+                    ENDIF;
+                ELSE;
+                    #LogOutput( 'INFO', 'Deletiing current SecurityOverlay cube for ' | vCube );
+                    SecurityOverlayDestroyGlobalDefault( vCube );
+                    #LogOutput( 'INFO', 'Generating SecurityOverlay cube for ' | vCube | ' with map ' | vOverlayMap );
+                    SecurityOverlayCreateGlobalDefault ( vCube, vOverlayMap );
+                ENDIF;
+            ENDIF;
+
+            vElementIndex = 1;
+            vElement = ElementName( vPlanApprovalDimension, vPlanApprovalHierarchy, vElementIndex );
+            WHILE ( vElement @<> '' );
+                vState = CellGetS( vPlanStateCube, vElement, pTask, 'State' );
+                IF ( vState @= '2'  );
+                    #LogOutput( 'INFO', 'Disabling SecurityOverlay on cube ' | vCube | ' for member ' | vElement );
+                    SecurityOverlayGlobalLockNode ( 0, vCube, vElement );    
+                ELSE;
+                    #LogOutput( 'INFO', 'Enabling SecurityOverlay on cube ' | vCube | ' for member ' | vElement );
+                    SecurityOverlayGlobalLockNode ( 1, vCube, vElement );
+                ENDIF;
+                vElementIndex = vElementIndex + 1;
+                vElement = ElementName ( vPlanApprovalDimension, vPlanApprovalHierarchy, vElementIndex );
+            END;
+        ENDIF;
+
+        # Enable the REQUIREDSHARED data reservation mode for each contribution cube if the }PlansContributionCubes indicates
+        #    that data reservation should be enabled for the cube
+        IF ( CubeExists ( '}CubeProperties' ) = 1 & vDataReservation @= 'y' );
+            CellPutS ( 'REQUIREDSHARED', '}CubeProperties', vCube, 'DATARESERVATIONMODE' );
+        ENDIF;
+    ENDIF;
+    vCubeIndex = vCubeIndex + 1;
+    vCube = DIMNM( '}Cubes', vCubeIndex );
+END;
+
+#endregion
+#region Epilog
+
+# Groups
+vElementIndex = 1;
+vElement = ElementName ( vPlanApprovalDimension, vPlanApprovalHierarchy, vElementIndex );
+WHILE ( vElement @<> '' );
+    vContributor = CellGetS ( vPlanStateCube, vElement, pTask, 'Contributor' );
+    IF ( vContributor @<> '' );
+        vLockSubset = '_TempElementSecuritySubset_' | vElement | '_Contributor';
+        vLockSubsetMDX = '{DESCENDANTS([' | vPlanApprovalDimension | '].[' | vPlanApprovalHierarchy | '].[' | vElement  | '])}';
+        SubsetCreatebyMDX ( vLockSubset, vLockSubsetMDX, 1 );
+        vSubsetIndex = 1;
+        vSubsetSize = HierarchySubsetGetSize ( vPlanApprovalDimension, vPlanApprovalHierarchy, vLockSubset );
+        WHILE ( vSubsetIndex <= vSubsetSize );
+            vDescendant = HierarchySubsetGetElementName ( vPlanApprovalDimension, vPlanApprovalHierarchy, vLockSubset, vSubsetIndex );
+            CellPutS( 'WRITE', vElementSecurityCube, vDescendant, vContributor );
+            vSubsetIndex = vSubsetIndex + 1;
+        END;
+    ENDIF;
+    vElementIndex = vElementIndex + 1;
+    vElement = ElementName ( vPlanApprovalDimension, vPlanApprovalHierarchy, vElementIndex );
+END;
+
+vElementIndex = 1;
+vElement = ElementName ( vPlanApprovalDimension, vPlanApprovalHierarchy, vElementIndex );
+WHILE ( vElement @<> '' );
+    vReviewer = CellGetS ( vPlanStateCube, vElement, pTask, 'Reviewer' );
+    IF ( vReviewer @<> '' );
+        vLockSubset = '_TempElementSecuritySubset' | vElement | '_Reviewer';
+        vLockSubsetMDX = '{DESCENDANTS([' | vPlanApprovalDimension | '].[' | vPlanApprovalHierarchy | '].[' | vElement  | '])}';
+        SubsetCreatebyMDX ( vLockSubset, vLockSubsetMDX, 1 );
+        vSubsetIndex = 1;
+        vSubsetSize = HierarchySubsetGetSize( vPlanApprovalDimension, vPlanApprovalHierarchy, vLockSubset );
+        WHILE ( vSubsetIndex <= vSubsetSize );
+            vDescendant = HierarchySubsetGetElementName ( vPlanApprovalDimension, vPlanApprovalHierarchy, vLockSubset, vSubsetIndex );
+            CellPutS( 'READ', vElementSecurityCube, vDescendant, vReviewer );
+            vSubsetIndex = vSubsetIndex + 1;
+        END;
+    ENDIF;
+    vElementIndex = vElementIndex + 1;
+    vElement = ElementName ( vPlanApprovalDimension, vPlanApprovalHierarchy, vElementIndex );
+END;
+
+SecurityRefresh;
+#endregion

@@ -1,0 +1,42 @@
+#region Prolog
+
+# This process can be used to list all of the current data reservations in the contribution cubes
+# Data reservations are written to following file with the name of the cube, name of the user, address, and timestamp
+# The process only checks reservations on cubes that are contribution cubes in the plan where 
+#   data reservation has been configured in  the }PlansContributionCubes cube
+
+vOutputFile = './model_upload/data_reservations.txt';
+
+ASCIIOutput ( vOutputFile, 'Cube', 'User', 'Data Reservation Address', 'Timestamp' );
+vCubeIndex = 1;
+vCube = DIMNM( '}Cubes', vCubeIndex );
+WHILE ( vCube @<> '' );
+    IF ( LOWER ( CellGetS( '}PlansContributionCubes', pPlan, vCube, 'Contribution' ) ) @= 'y' );
+        vDataReservation = CellGetS( '}PlansContributionCubes', pPlan, vCube, 'DataReservation' );
+        IF ( LOWER( vDataReservation ) @= 'y' );
+            vIndex = 1;
+            vUserFilter = '';
+            vDelim = '|';
+            vAddress = CubeDataReservationGet ( vIndex, vCube, vUserFilter, vDelim );
+            WHILE ( vAddress @<> '' );
+                vSep1 = SCAN ( vDelim, vAddress );
+                vSep2 = vSep1 + SCAN ( vDelim, SUBST ( vAddress, vSep1 + 1, LONG ( vAddress ) - vSep1 ) );
+
+                vDRTimestamp = SUBST ( vAddress, 1, vSep1 - 1);
+                vDRUser = SUBST ( vAddress, vSep1 + 1, vSep2 - vSep1 - 1 );
+                vDRAddress = SUBST ( vAddress, vSep2 + 1, LONG ( vAddress ) - vSep2 );    
+                ASCIIOutput ( vOutputFile, vCube, vDRUser, vDRAddress, vDRTimestamp );
+
+                vIndex = vIndex + 1;
+                vAddress = CubeDataReservationGet ( vIndex, vCube, vUserFilter, vDelim );
+            END;
+        ENDIF;
+    ENDIF;
+    vCubeIndex = vCubeIndex + 1;
+    vCube = DIMNM( '}Cubes', vCubeIndex );
+END;
+#endregion
+#region Epilog
+
+
+#endregion

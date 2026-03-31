@@ -1,0 +1,12 @@
+{
+	"@type":"Process",
+	"Name":"Loop through cubes",
+	"HasSecurityAccess":false,
+	"Code@Code.link":"Loop through cubes.ti",
+	"DataSource":
+	{
+		"Type":"None"
+	},
+	"Parameters":[],
+	"Variables":[]
+}

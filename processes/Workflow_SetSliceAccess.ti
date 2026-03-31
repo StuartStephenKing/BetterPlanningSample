@@ -1,0 +1,116 @@
+#region Prolog
+
+vPrefix = '}Plans';
+vPlanStateCube = vPrefix | '_' | pPlan | '_State';
+vPlanTaskDimension = vPrefix | '_' | pPlan | '_Tasks';
+vPlanControlCube = vPrefix;
+vOriginalApprovalDimension = CELLGETS ( '}Plans', pPlan , 'Dimension' );
+vPlanApprovalDimension = vPrefix | '_' | pPlan | '_Approval';
+vPlanApprovalHierarchy = vPlanApprovalDimension;
+vPlanApprovalSubset = 'Default'; 
+vUser = CellGetS ( vPlanStateCube, pMember, pTask, 'Owner' ); 
+
+vTakeOwnershipMember = CellGetS ( vPlanStateCube, pMember, pTask, 'TakeOwnershipNode' ); 
+
+
+vLockSubsetMDX = '{DESCENDANTS([' | vPlanApprovalDimension | '].[' | vPlanApprovalHierarchy | '].[' | pMember  | '])}';
+vLockSubset = '_TempLockSubset_' | pMember;
+SubsetCreatebyMDX ( vLockSubset, vLockSubsetMDX, 1 );
+vSubsetSize = HierarchySubsetGetSize ( vPlanApprovalDimension, vPlanApprovalHierarchy, vLockSubset );
+
+vCubeIndex = 1;
+vCube = DIMNM( '}Cubes', vCubeIndex );
+WHILE ( vCube @<> '' );
+    IF ( LOWER ( CellGetS( '}PlansContributionCubes', pPlan, vCube, 'Contribution' ) ) @= 'y' );
+        LogOutput( 'INFO', 'Checking cube ' | vCube );
+
+        vSecurityOverlay = CellGetS( '}PlansContributionCubes', pPlan, vCube, 'SecurityOverlay' );
+        vDataReservation = CellGetS( '}PlansContributionCubes', pPlan, vCube, 'DataReservation' );
+
+        # GlobalSecurityOverlay
+        IF ( LOWER ( vSecurityOverlay ) @= 'y' );
+            #LogOutput( 'INFO', 'Setting security overlay for cube ' | vCube );
+            vOverlayCube = '}SecurityOverlayGlobal_' | vCube;
+            vOverlayMap = '';
+            vDimIndex = 1;
+            vDim = TABDIM ( vCube, vDimIndex );
+            WHILE ( vDim @<> '' );
+                IF ( vDim @= vOriginalApprovalDimension );
+                    vOverlayMap = vOverlayMap | '1';
+                ELSE;
+                    vOverlayMap = vOverlayMap | '0';
+                ENDIF;
+                IF ( vDimIndex < CubeDimensionCountGet ( vCube ) );
+                    vOverlayMap = vOverlayMap | ':';
+                ENDIF;
+                vDimIndex = vDimIndex + 1;
+                vDim = TABDIM ( vCube, vDimIndex );
+            END;
+
+            IF ( CubeExists ( vOverlayCube ) = 0);
+                SecurityOverlayCreateGlobalDefault ( vCube, vOverlayMap );
+            ENDIF;
+
+            vSubsetIndex = 1;
+            WHILE ( vSubsetIndex <= vSubsetSize );
+                vElement = HierarchySubsetGetElementName ( vPlanApprovalDimension, vPlanApprovalHierarchy, vLockSubset, vSubsetIndex );
+                vElementState = CellGetS ( vPlanStateCube, vElement, pTask, 'State' );
+                LogOutput( 'INFO', 'Setting security overlay for member ' | vElement );
+                IF ( pStatus = 0 );
+                    IF ( vElementState @= '2' );
+                        SecurityOverlayGlobalLockNode ( 0, vCube, vElement );
+                    ELSE;
+                        SecurityOverlayGlobalLockNode ( 1, vCube, vElement );
+                    ENDIF;
+                ELSEIF ( pStatus = 1 );
+                    IF ( vElementState @= '2' );
+                        SecurityOverlayGlobalLockNode ( 1, vCube, vTakeOwnershipMember );
+                    ENDIF;
+                ELSE;
+                    ProcessError();
+                ENDIF;
+                vSubsetIndex = vSubsetIndex + 1;
+            END;
+        ENDIF;
+
+        IF ( LOWER ( vDataReservation ) @= 'y' );
+            #LogOutput( 'INFO', 'Setting data reservation for cube ' | vCube );
+            vCubeDimensionCount = CubeDimensionCountGet ( vCube );
+            vDataReservationDimensionIndex = -1;
+            vCubeDimensionIndex = 1;
+            vCubeDimension = TABDIM ( vCube, vCubeDimensionIndex );
+            WHILE ( vCubeDimension @<> '' );
+                IF ( vCubeDimension @= vOriginalApprovalDimension ); 
+                    vDataReservationDimensionIndex = vCubeDimensionIndex;
+                ENDIF;
+                vCubeDimensionIndex = vCubeDimensionIndex + 1;
+                vCubeDimension = TABDIM ( vCube, vCubeDimensionIndex );
+            END;
+
+            vDataReservationMapStart = FILL(  '|', vDataReservationDimensionIndex - 1  ); 
+            vDataReservationMapEnd = FILL ( '|',  vCubeDimensionCount - vDataReservationDimensionIndex  );
+            
+            IF ( pStatus = 0 );
+                IF ( vElementState @= '2' );
+                    LogOutput( 'INFO', 'Aquire DR on: ' | vCube | ' ' | vUser | ' ' | vDataReservationMapStart | pMember | vDataReservationMapEnd );
+                    CubeDataReservationAcquire ( vCube, vUser, 0, vDataReservationMapStart | pMember | vDataReservationMapEnd );
+                ELSE;
+                    #LogOutput( 'INFO', 'Releasing DR on ', vCube, vUser, vDataReservationMapStart | vTakeOwnershipMember | vDataReservationMapEnd );
+                    #CubeDataReservationReleaseAll ( vCube, vUser, vDataReservationMapStart | pMember | vDataReservationMapEnd );
+                ENDIF;
+            ELSEIF ( pStatus = 1 );
+                IF ( vElementState @= '2' );
+                    LogOutput( 'INFO', 'Releasing DR on: ' | vCube | ' ' | vUser | ' ' | vDataReservationMapStart | vTakeOwnershipMember | vDataReservationMapEnd );
+                    CubeDataReservationReleaseAll ( vCube, vUser, vDataReservationMapStart | vTakeOwnershipMember | vDataReservationMapEnd );
+                ENDIF;
+            ELSE;
+                ProcessError();
+            ENDIF;
+
+        ENDIF;
+
+    ENDIF;
+    vCubeIndex = vCubeIndex + 1;
+    vCube = DIMNM( '}Cubes', vCubeIndex );
+END;
+#endregion

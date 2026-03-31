@@ -1,0 +1,26 @@
+{
+	"@type":"Process",
+	"Name":"Workflow_ReadDataReservations",
+	"HasSecurityAccess":false,
+	"Code@Code.link":"Workflow_ReadDataReservations.ti",
+	"DataSource":
+	{
+		"Type":"None"
+	},
+	"Parameters":
+	[
+		{
+			"Name":"pPlan",
+			"Prompt":"",
+			"Value":"dc78655b-c133-40ef-ba30-816a4a7b8914",
+			"Type":"String"
+		},
+		{
+			"Name":"pTask",
+			"Prompt":"",
+			"Value":"69bc19541253b20ffcb340ab",
+			"Type":"String"
+		}
+	],
+	"Variables":[]
+}

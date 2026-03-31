@@ -1,0 +1,21 @@
+#region Prolog
+
+vDim = '}PlansProperties';
+IF ( DimensionExists( vDim ) = 0 );
+    DimensionCreate ( vDim );
+ENDIF;
+
+vCube = '}PlansContributionCubes';
+IF ( CubeExists( vCube ) = 0);
+    CubeCreate( vCube, '}Plans', '}Cubes', vDim );
+ENDIF;
+
+CellPutS( 'READ', '}ProcessSecurity', 'Workflow_ActivateTask', '}Plans_Everyone' );
+CellPutS( 'READ', '}ProcessSecurity', 'Workflow_DeactivateTask', '}Plans_Everyone' );
+CellPutS( 'READ', '}ProcessSecurity', 'Workflow_SetSliceAccess', '}Plans_Everyone' );
+
+#endregion
+#region Epilog
+
+SecurityRefresh;
+#endregion

@@ -1,0 +1,58 @@
+#region Prolog
+
+vPrefix = '}Plans';
+#vPlanStateCube = vPrefix | '_' | pPlan | '_State';
+#vPlanTaskDimension = vPrefix | '_' | pPlan | '_Tasks';
+#vPlanControlCube = vPrefix;
+vOriginalApprovalDimension = CELLGETS ( '}Plans', pPlan , 'Dimension' );
+vPlanApprovalDimension = vPrefix | '_' | pPlan | '_Approval';
+vPlanApprovalHierarchy = vPlanApprovalDimension;
+#vPlanApprovalSubset = 'Default';
+
+
+vCubeIndex = 1;
+vCube = DIMNM( '}Cubes', vCubeIndex );
+WHILE ( vCube @<> '' );
+    IF ( LOWER ( CellGetS( '}PlansContributionCubes', pPlan, vCube, 'Contribution' ) ) @= 'y' );
+
+        vSecurityOverlay = CellGetS( '}PlansContributionCubes', pPlan, vCube, 'SecurityOverlay' );
+        #vDataReservation = CellGetS( '}PlansContributionCubes', pPlan, vCube, 'DataReservation' );
+
+        IF ( LOWER( vSecurityOverlay ) @= 'y' );
+            vOverlayCube = '}SecurityOverlayGlobal_' | vCube;
+            vOverlayMap = '';
+            vDimIndex = 1;
+            vDim = TABDIM ( vCube, vDimIndex );
+            WHILE ( vDim @<> '' );
+                IF ( vDim @= vOriginalApprovalDimension );
+                    vOverlayMap = vOverlayMap | '1';
+                ELSE;
+                    vOverlayMap = vOverlayMap | '0';
+                ENDIF;
+                IF ( vDimIndex < CubeDimensionCountGet ( vCube ) );
+                    vOverlayMap = vOverlayMap | ':';
+                ENDIF;
+                vDimIndex = vDimIndex + 1;
+                vDim = TABDIM ( vCube, vDimIndex );
+            END;
+
+            IF ( CubeExists ( vOverlayCube ) = 0);
+                #LogOutput( 'INFO', 'Generating SecurityOverlay cube for ' | vCube | ' with map ' | vOverlayMap );
+                SecurityOverlayCreateGlobalDefault ( vCube, vOverlayMap );
+            ENDIF;
+
+            vElementIndex = 1;
+            vElement = ElementName( vPlanApprovalDimension, vPlanApprovalHierarchy, vElementIndex );
+            WHILE ( vElement @<> '' );
+                SecurityOverlayGlobalLockNode ( 1, vCube, vElement );
+                vElementIndex = vElementIndex + 1;
+                vElement = ElementName( vPlanApprovalDimension, vPlanApprovalHierarchy, vElementIndex );
+            END;
+        ENDIF;
+
+    ENDIF;
+    vCubeIndex = vCubeIndex + 1;
+    vCube = DIMNM( '}Cubes', vCubeIndex );
+END;
+
+#endregion

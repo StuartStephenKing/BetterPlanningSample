@@ -1,0 +1,12 @@
+{
+	"@type":"Process",
+	"Name":"Data Reservation Read Sample",
+	"HasSecurityAccess":false,
+	"Code@Code.link":"Data Reservation Read Sample.ti",
+	"DataSource":
+	{
+		"Type":"None"
+	},
+	"Parameters":[],
+	"Variables":[]
+}

@@ -1,0 +1,16 @@
+#region Prolog
+
+
+vCubeIndex = 1;
+vCube = DIMNM( '}Cubes', vCubeIndex );
+LogOutput( 'INFO', 'Checking first cube...' | vCube );
+WHILE ( vCube @<> '' );
+    LogOutput( 'INFO', 'Checking cube ' | vCube );
+    IF ( LOWER ( CellGetS( '}PlansContributionCubes', 'dc78655b-c133-40ef-ba30-816a4a7b8914', vCube, 'Contribution' ) ) @= 'y' );
+        LogOutput( 'INFO', vCube | ' is a contribution cube' );
+        #ExecuteProcess ( 'Plans_ActivateTaskCube', 'pPlan', 'dc78655b-c133-40ef-ba30-816a4a7b8914', 'pTask', pTask, 'pPrefix', vPrefix, 'pCube', vCube );
+    ENDIF;
+    vCubeIndex = vCubeIndex + 1;
+    vCube = DIMNM( '}Cubes', vCubeIndex );
+END;
+#endregion

@@ -1,0 +1,12 @@
+{
+	"@type":"Process",
+	"Name":"Workflow_Setup",
+	"HasSecurityAccess":false,
+	"Code@Code.link":"Workflow_Setup.ti",
+	"DataSource":
+	{
+		"Type":"None"
+	},
+	"Parameters":[],
+	"Variables":[]
+}

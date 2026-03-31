@@ -1,0 +1,38 @@
+{
+	"@type":"Process",
+	"Name":"Workflow_SetSliceAccess",
+	"HasSecurityAccess":true,
+	"Code@Code.link":"Workflow_SetSliceAccess.ti",
+	"DataSource":
+	{
+		"Type":"None"
+	},
+	"Parameters":
+	[
+		{
+			"Name":"pPlan",
+			"Prompt":"",
+			"Value":"",
+			"Type":"String"
+		},
+		{
+			"Name":"pTask",
+			"Prompt":"",
+			"Value":"",
+			"Type":"String"
+		},
+		{
+			"Name":"pMember",
+			"Prompt":"",
+			"Value":"",
+			"Type":"String"
+		},
+		{
+			"Name":"pStatus",
+			"Prompt":"0 = Unlocked / 1 = Locked",
+			"Value":0,
+			"Type":"Numeric"
+		}
+	],
+	"Variables":[]
+}

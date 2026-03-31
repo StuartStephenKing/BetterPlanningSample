@@ -1,0 +1,22 @@
+#region Prolog
+
+vCube = 'plan_BudgetPlan';
+vIndex = 1;
+vUserFilter = '';
+vDelim = '|';
+vAddress = CubeDataReservationGet ( vIndex, vCube, vUserFilter, vDelim );
+WHILE ( vAddress @<> '' );
+    vSep1 = SCAN ( vDelim, vAddress );
+    vSep2 = vSep1 + SCAN ( vDelim, SUBST ( vAddress, vSep1 + 1, LONG ( vAddress ) - vSep1 ) );
+    vDRTimestamp = SUBST ( vAddress, 1, vSep1 - 1);
+    vDRUser = SUBST ( vAddress, vSep1 + 1, vSep2 - vSep1 - 1 );
+    vDRAddress = SUBST ( vAddress, vSep2 + 1, LONG ( vAddress ) - vSep2 );    
+
+    # Do something meaningful with the timestamp, user and reservation address here for example:
+    # ASCIIOutput ( 'reservations.txt', vCube, vDRUser, vDRAddress, vDRTimestamp );
+
+    vIndex = vIndex + 1;
+    vAddress = CubeDataReservationGet ( vIndex, vCube, vUserFilter, vDelim );
+END;
+
+#endregion

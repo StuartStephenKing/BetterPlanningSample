@@ -1,0 +1,23 @@
+#region Prolog
+
+# This process can be used to remove the current security overlay cubes for each contribution cube in the plan
+# The process only checkssecurity overlay cubes exist for  contribution cubes in the plan where 
+#   security overlay has been configured in the }PlansContributionCubes cube
+
+vCubeIndex = 1;
+vCube = DIMNM( '}Cubes', vCubeIndex );
+WHILE ( vCube @<> '' );
+    IF ( LOWER ( CellGetS( '}PlansContributionCubes', pPlan, vCube, 'Contribution' ) ) @= 'y' );
+        # Check the }PlansContributionCubes to see if security overlay 
+        vSecurityOverlay = CellGetS( '}PlansContributionCubes', pPlan, vCube, 'SecurityOverlay' );
+        vOverlayCube = '}SecurityOverlayGlobal_' | vCube;
+        IF ( CubeExists ( vOverlayCube ) = 1);
+            SecurityOverlayDestroyGlobalDefault ( vCube );
+        ENDIF;
+    ENDIF;
+    vCubeIndex = vCubeIndex + 1;
+    vCube = DIMNM ( '}Cubes', vCubeIndex );
+END;
+
+
+#endregion
